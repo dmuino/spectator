@@ -36,6 +36,11 @@ import java.util.SortedSet;
  *   <li>Special constructs other than lookahead</li>
  * </ul>
  *
+ * <p>Unsupported alphabetic escape sequences, including {@code \b}, {@code \A}, and
+ * {@code \z}, are rejected with {@link IllegalArgumentException}.
+ *
+ * <p>Escapes inside {@code \Q...\E} remain literal text.
+ *
  * <p><b>This class is an internal implementation detail only intended for use within spectator.
  * It is subject to change without notice.</b></p>
  */
@@ -170,6 +175,16 @@ public interface PatternMatcher {
    * with AND, OR, and NOT to have the same matching behavior as the original regex pattern.
    * This can be useful when working with data stores that have more restricted pattern matching
    * support such as RE2.
+   *
+   * <p>Lookaheads can be split into AND and NOT clauses only for consecutive, unquantified
+   * leading assertions evaluated at the start of the input. This does not add anchoring:
+   * an unanchored matcher with lookaheads returns null. Lookahead bodies and the remainder
+   * must contain no further assertions. Newly compiled patterns with top-level alternation,
+   * quoted text, or lookaheads elsewhere are declined, even if optimization removes that
+   * syntax. Matching and regex serialization otherwise use Spectator's existing semantics,
+   * including DOTALL and a strict end anchor rather than Java's final-terminator behavior.
+   * Serialized matchers without original-source metadata are checked structurally.
+   * Recompiling the text of an expanded alternative creates a new source pattern.
    *
    * @param max
    *     Maximum size of the expanded OR list which is needed as part of simplifying the

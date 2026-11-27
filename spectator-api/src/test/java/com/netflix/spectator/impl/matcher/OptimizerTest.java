@@ -498,7 +498,8 @@ public class OptimizerTest {
 
   @Test
   public void optimizeNegativeLookaheadOr() {
-    PatternMatcher actual = PatternMatcher.compile("^^abc.def(?!.*(1000|1500))");
+    String pattern = "^^abc.def(?!.*(1000|1500))";
+    PatternMatcher actual = PatternMatcher.compile(pattern);
     PatternMatcher expected = SeqMatcher.create(
         new StartsWithMatcher("abc"),
         AnyMatcher.INSTANCE,
@@ -508,6 +509,7 @@ public class OptimizerTest {
             OrMatcher.create(new CharSeqMatcher("000"), new CharSeqMatcher("500"))
         ))
     );
-    Assertions.assertEquals(expected, actual);
+    Assertions.assertEquals(new LookaheadPatternMatcher(expected, false, pattern), actual);
+    Assertions.assertEquals(actual, PatternMatcher.compile(actual.toString()));
   }
 }

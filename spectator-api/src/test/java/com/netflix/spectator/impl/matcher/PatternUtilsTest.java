@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 public class PatternUtilsTest {
 
@@ -61,6 +62,12 @@ public class PatternUtilsTest {
   }
 
   @Test
+  public void expandQuotedEscapes() {
+    Assertions.assertEquals("\\.\\Q\\x2e\\E\\.",
+        PatternUtils.expandEscapedChars("\\x2e\\Q\\x2e\\E\\x2e"));
+  }
+
+  @Test
   public void expandOctalEmpty() {
     Assertions.assertThrows(IllegalArgumentException.class,
         () -> PatternUtils.expandEscapedChars("\\0"));
@@ -71,7 +78,7 @@ public class PatternUtilsTest {
     for (int i = 0; i < 128; ++i) {
       String expected = Character.toString((char) i);
       String str = "\\0" + Integer.toString(i, 8);
-      Assertions.assertEquals(expected, PatternUtils.expandEscapedChars(str));
+      checkExpandedLiteral(str, expected);
     }
   }
 
@@ -86,7 +93,7 @@ public class PatternUtilsTest {
     for (int i = 0; i < 0xFF; ++i) {
       String expected = Character.toString((char) i);
       String str = String.format("\\x%02x", i);
-      Assertions.assertEquals(expected, PatternUtils.expandEscapedChars(str));
+      checkExpandedLiteral(str, expected);
     }
   }
 
@@ -95,7 +102,7 @@ public class PatternUtilsTest {
     for (int i = 0; i < 0xFF; ++i) {
       String expected = Character.toString((char) i);
       String str = String.format("\\x%02X", i);
-      Assertions.assertEquals(expected, PatternUtils.expandEscapedChars(str));
+      checkExpandedLiteral(str, expected);
     }
   }
 
@@ -116,7 +123,7 @@ public class PatternUtilsTest {
     for (int i = 0; i < 0xFFFF; ++i) {
       String expected = Character.toString((char) i);
       String str = String.format("\\u%04x", i);
-      Assertions.assertEquals(expected, PatternUtils.expandEscapedChars(str));
+      checkExpandedLiteral(str, expected);
     }
   }
 
@@ -130,6 +137,13 @@ public class PatternUtilsTest {
   public void expandUnicodeInvalid() {
     Assertions.assertThrows(IllegalArgumentException.class,
         () -> PatternUtils.expandEscapedChars("\\uZZZZ"));
+  }
+
+  private void checkExpandedLiteral(String source, String expected) {
+    Pattern expanded = Pattern.compile(PatternUtils.expandEscapedChars(source));
+    Assertions.assertTrue(expanded.matcher(expected).matches(), source);
+    String other = "a".equals(expected) ? "b" : "a";
+    Assertions.assertFalse(expanded.matcher(other).matches(), source);
   }
 
   @Test
@@ -150,14 +164,14 @@ public class PatternUtilsTest {
 
   @Test
   public void escapeSpecial() {
-    String input = "\t\n\r\f\\^$.?*+[](){}";
-    String expected = "\\t\\n\\r\\f\\\\\\^\\$\\.\\?\\*\\+\\[\\]\\(\\)\\{\\}";
+    String input = "\t\n\r\f\\^$.?*+[](){}|";
+    String expected = "\\t\\n\\r\\f\\\\\\^\\$\\.\\?\\*\\+\\[\\]\\(\\)\\{\\}\\|";
     Assertions.assertEquals(expected, PatternUtils.escape(input));
   }
 
   @Test
   public void escapePrintable() {
-    String special = "\t\n\r\f\\^$.?*+[](){}";
+    String special = "\t\n\r\f\\^$.?*+[](){}|";
     for (char i = '!'; i <= '~'; ++i) {
       if (special.indexOf(i) != -1) {
         continue;

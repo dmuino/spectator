@@ -27,7 +27,7 @@ import java.io.ObjectOutputStream;
 
 public class MatcherSerializationTest {
 
-  static void checkSerde(PatternMatcher matcher) {
+  static PatternMatcher checkSerde(PatternMatcher matcher) {
     try {
       ByteArrayOutputStream baos = new ByteArrayOutputStream();
       try (ObjectOutputStream out = new ObjectOutputStream(baos)) {
@@ -38,6 +38,7 @@ public class MatcherSerializationTest {
       try (ObjectInputStream in = new ObjectInputStream(bais)) {
         PatternMatcher deserialized = (PatternMatcher) in.readObject();
         Assertions.assertEquals(matcher, deserialized);
+        return deserialized;
       }
     } catch (Exception e) {
       throw new RuntimeException(e);

@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * Helper functions for working with patterns.
@@ -52,9 +51,16 @@ public final class PatternUtils {
     if (p.length() > 0) {
       p = "^.*(" + p + ").*$";
     }
-    Parser parser = new Parser(expandEscapedChars(p));
+    String expanded = expandEscapedChars(p);
+    // The non-empty compiler wrapper is ^.*( ... ).*$; record only the user's syntax.
+    Parser parser = p.isEmpty()
+        ? new Parser(expanded)
+        : new Parser(expanded, 4, expanded.length() - 4, 1);
     Matcher m = Optimizer.optimize(parser.parse());
-    return ignoreCase ? m.ignoreCase() : m;
+    PatternMatcher result = ignoreCase ? m.ignoreCase() : m;
+    return parser.hasLookaheads()
+        ? new LookaheadPatternMatcher(result, parser.canExpandLookaheads(), pattern)
+        : result;
   }
 
   private static String context(String str, int pos) {
@@ -94,6 +100,14 @@ public final class PatternUtils {
     }
   }
 
+  private static void appendLiteral(StringBuilder builder, char c) {
+    // Preserve syntax characters as literals, both inside and outside character classes.
+    if ("\\^$.?*+[](){}|-&".indexOf(c) >= 0) {
+      builder.append('\\');
+    }
+    builder.append(c);
+  }
+
   /**
    * Expand escaped characters. Escapes that are needed for structural elements of the
    * pattern will not be expanded.
@@ -110,6 +124,15 @@ public final class PatternUtils {
         }
         c = str.charAt(i);
         switch (c) {
+          case 'Q':
+            int end = str.indexOf("\\E", i + 1);
+            if (end < 0) {
+              throw error("unclosed quotation", str, i);
+            }
+            // Escapes within a quotation are literal text, including numeric escapes.
+            builder.append('\\').append(str, i, end + 2);
+            i = end + 1;
+            break;
           case 't': builder.append('\t'); break;
           case 'n': builder.append('\n'); break;
           case 'r': builder.append('\r'); break;
@@ -130,7 +153,7 @@ public final class PatternUtils {
               throw error("invalid octal escape sequence", str, i);
             }
             c = parse(str.substring(i + 1, i + numDigits + 1), 8, "octal", str, i);
-            builder.append(c);
+            appendLiteral(builder, c);
             i += numDigits;
             break;
           case 'x':
@@ -138,7 +161,7 @@ public final class PatternUtils {
               throw error("invalid hexadecimal escape sequence", str, i);
             }
             c = parse(str.substring(i + 1, i + 3), 16, "hexadecimal", str, i);
-            builder.append(c);
+            appendLiteral(builder, c);
             i += 2;
             break;
           case 'u':
@@ -146,7 +169,7 @@ public final class PatternUtils {
               throw error("invalid unicode escape sequence", str, i);
             }
             c = parse(str.substring(i + 1, i + 5), 16, "unicode", str, i);
-            builder.append(c);
+            appendLiteral(builder, c);
             i += 4;
             break;
           default:
@@ -185,6 +208,7 @@ public final class PatternUtils {
         case ']':  builder.append("\\]"); break;
         case '(':  builder.append("\\("); break;
         case ')':  builder.append("\\)"); break;
+        case '|':  builder.append("\\|"); break;
         case '{':  builder.append("\\{"); break;
         case '}':  builder.append("\\}"); break;
         default:
@@ -325,16 +349,73 @@ public final class PatternUtils {
   }
 
   static PatternExpr toPatternExpr(Matcher matcher, int max) {
+    if (max < 1 && containsLookahead(matcher)) {
+      return null;
+    }
     List<Matcher> matchers = expandOrClauses(matcher, max);
     if (matchers == null) {
       return null;
     } else {
-      List<PatternExpr> exprs = matchers
-          .stream()
-          .map(PatternUtils::expandLookahead)
-          .collect(Collectors.toList());
+      List<PatternExpr> exprs = new ArrayList<>();
+      for (Matcher m : matchers) {
+        if (containsLookahead(m) && !hasOnlyLeadingLookaheads(m)) {
+          return null;
+        }
+        PatternExpr expr = expandLookahead(m);
+        if (expr == null) {
+          return null;
+        }
+        exprs.add(expr);
+      }
       return PatternExpr.or(exprs);
     }
+  }
+
+  private static void appendSequence(List<Matcher> ms, Matcher matcher) {
+    if (matcher instanceof SeqMatcher) {
+      for (Matcher m : matcher.<SeqMatcher>as().matchers()) {
+        appendSequence(ms, m);
+      }
+    } else {
+      ms.add(matcher);
+    }
+  }
+
+  private static boolean hasOnlyLeadingLookaheads(Matcher matcher) {
+    List<Matcher> ms = new ArrayList<>();
+    appendSequence(ms, matcher);
+    int pos = 0;
+    while (pos < ms.size() && ms.get(pos) instanceof StartMatcher) {
+      ++pos;
+    }
+    if (pos == 0) {
+      return false;
+    }
+    int start = pos;
+    while (pos < ms.size()) {
+      Matcher m = ms.get(pos);
+      Matcher inner;
+      if (m instanceof PositiveLookaheadMatcher) {
+        inner = m.<PositiveLookaheadMatcher>as().matcher();
+      } else if (m instanceof NegativeLookaheadMatcher) {
+        inner = m.<NegativeLookaheadMatcher>as().matcher();
+      } else {
+        break;
+      }
+      if (containsLookahead(inner)) {
+        return false;
+      }
+      ++pos;
+    }
+    if (pos == start) {
+      return false;
+    }
+    for (; pos < ms.size(); ++pos) {
+      if (containsLookahead(ms.get(pos))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static PatternExpr expandLookahead(Matcher matcher) {

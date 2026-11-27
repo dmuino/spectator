@@ -216,29 +216,25 @@ public class PatternExprTest {
   @Test
   public void indexOfNegativeLookahead() {
     PatternExpr expr = PatternMatcher.compile("foo-(?!bar)").toPatternExpr(50);
-    Assertions.assertEquals("(NOT '.*foo-bar' AND '.*foo-')", expr.toString());
+    Assertions.assertNull(expr);
   }
 
   @Test
   public void indexOfPositiveLookahead() {
     PatternExpr expr = PatternMatcher.compile("foo-(?=bar)").toPatternExpr(50);
-    Assertions.assertEquals("('.*foo-bar' AND '.*foo-')", expr.toString());
+    Assertions.assertNull(expr);
   }
 
   @Test
   public void seqNegativeLookahead() {
     PatternExpr expr = PatternMatcher.compile("foo-(?!bar)(?!baz)").toPatternExpr(50);
-    Assertions.assertEquals(
-        "(NOT '.*foo-bar' AND NOT '.*foo-baz' AND '.*foo-')",
-        expr.toString());
+    Assertions.assertNull(expr);
   }
 
   @Test
   public void seqPositiveLookahead() {
     PatternExpr expr = PatternMatcher.compile("foo-(?=bar)(?=baz)").toPatternExpr(50);
-    Assertions.assertEquals(
-        "('.*foo-bar' AND '.*foo-baz' AND '.*foo-')",
-        expr.toString());
+    Assertions.assertNull(expr);
   }
 
   @Test
@@ -268,13 +264,13 @@ public class PatternExprTest {
   @Test
   public void zeroOrMoreNextNegativeLookahead() {
     PatternExpr expr = PatternMatcher.compile("(foo-)*(?!bar)").toPatternExpr(50);
-    Assertions.assertEquals("(NOT '(.)*(foo-)*bar' AND '(.)*(foo-)*')", expr.toString());
+    Assertions.assertNull(expr);
   }
 
   @Test
   public void zeroOrMoreNextPositiveLookahead() {
     PatternExpr expr = PatternMatcher.compile("(foo-)*(?=bar)").toPatternExpr(50);
-    Assertions.assertEquals("('(.)*(foo-)*bar' AND '(.)*(foo-)*')", expr.toString());
+    Assertions.assertNull(expr);
   }
 
   @Test
@@ -292,12 +288,12 @@ public class PatternExprTest {
   @Test
   public void zeroOrOneNextNegativeLookahead() {
     PatternExpr expr = PatternMatcher.compile("(foo-)?(?!bar)").toPatternExpr(50);
-    Assertions.assertEquals("(NOT '(.)*(?:foo-)?bar' AND '(.)*(?:foo-)?')", expr.toString());
+    Assertions.assertNull(expr);
   }
 
   @Test
   public void zeroOrOneNextPositiveLookahead() {
     PatternExpr expr = PatternMatcher.compile("(foo-)?(?=bar)").toPatternExpr(50);
-    Assertions.assertEquals("('(.)*(?:foo-)?bar' AND '(.)*(?:foo-)?')", expr.toString());
+    Assertions.assertNull(expr);
   }
 }

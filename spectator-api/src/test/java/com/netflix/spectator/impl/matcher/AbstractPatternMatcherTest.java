@@ -360,6 +360,29 @@ public abstract class AbstractPatternMatcherTest {
   }
 
   @Test
+  public void quotedEscapesAreLiteral() {
+    for (String value : new String[] {"\\x2e", "\\u0028", "\\056", "\\n", "\\b", "\\xGG"}) {
+      testRE("^\\Q" + value + "\\E$", value);
+      testRE("^\\Q" + value + "\\E$", ".");
+    }
+    testRE("^\\Q\\x2e\\E\\x2e\\Q\\u0028\\E$", "\\x2e.\\u0028");
+  }
+
+  @Test
+  public void encodedMetacharacters() {
+    String[] sources = {"\\x2e", "\\u002e", "\\056", "\\x7c", "\\x5c", "\\x28", "\\x29"};
+    String[] literals = {".", ".", ".", "|", "\\", "(", ")"};
+    for (int i = 0; i < sources.length; ++i) {
+      testRE("^" + sources[i] + "$", literals[i]);
+      testRE("^" + sources[i] + "$", "a");
+    }
+    testRE("^[a\\x2dc]$", "-");
+    testRE("^[a\\x2dc]$", "b");
+    testRE("^[a\\x26\\x26b]$", "&");
+    testRE("^[\\x5d]$", "]");
+  }
+
+  @Test
   public void unsupportedFeatures() {
     testUnsupported("\\h", "horizontal whitespace class");
     testUnsupported("\\H", "horizontal whitespace class");
@@ -368,6 +391,12 @@ public abstract class AbstractPatternMatcherTest {
     testUnsupported("\\1", "back references");
     testUnsupported("\\99", "back references");
     testUnsupported("\\k<foo>", "back references");
+    testUnsupported("(?<=a>b)c", "lookbehind");
+    testUnsupported("(?<!a>b)c", "lookbehind");
+    for (String escape : new String[] {"\\b", "\\B", "\\A", "\\z", "\\Z", "\\G", "\\R", "\\X", "\\j"}) {
+      testUnsupported(escape, "escape sequence: " + escape);
+      testUnsupported("[" + escape + "]", "escape sequence: " + escape);
+    }
   }
 
   @Test

@@ -25,6 +25,13 @@ import java.util.regex.Pattern;
 
 public class PatternMatcherTest extends AbstractPatternMatcherTest {
 
+  @Test
+  public void malformedGroups() {
+    Assertions.assertThrows(IllegalArgumentException.class, () -> PatternMatcher.compile("a)"));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> PatternMatcher.compile("(?<"));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> new Parser("(?<").parse());
+  }
+
   @Override
   protected void testRE(String regex, String value) {
     Pattern pattern = Pattern.compile("^.*(" + regex + ")", Pattern.DOTALL);

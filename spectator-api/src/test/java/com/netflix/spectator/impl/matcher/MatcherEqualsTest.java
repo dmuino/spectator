@@ -60,6 +60,14 @@ public class MatcherEqualsTest {
   }
 
   @Test
+  public void lookaheadPattern() {
+    EqualsVerifier.forClass(LookaheadPatternMatcher.class)
+        .withNonnullFields("delegate")
+        .withIgnoredFields("pattern")
+        .verify();
+  }
+
+  @Test
   public void indexOf() {
     EqualsVerifier
         .forClass(IndexOfMatcher.class)

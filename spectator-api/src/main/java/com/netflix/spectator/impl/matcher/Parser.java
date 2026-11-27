@@ -28,11 +28,31 @@ class Parser {
   private static final AsciiSet META = AsciiSet.fromPattern("?*+");
 
   private final String tokens;
+  private final int sourceStart;
+  private final int sourceEnd;
+  private final int sourceDepth;
   private int current;
+  private int depth;
+  private int lookaheads;
+  private int leadingLookaheads;
+  private boolean topLevelAlternation;
+  private boolean quotedText;
+  private boolean prefixOpen = true;
+  private boolean anchored;
+  private boolean quantifiedPrefix;
+  private boolean escapedSource;
 
   /** Create a new instance. */
   Parser(String tokens) {
+    this(tokens, 0, tokens.length(), 0);
+  }
+
+  /** Create a parser with bounds for the user's pattern inside the compiler wrapper. */
+  Parser(String tokens, int sourceStart, int sourceEnd, int sourceDepth) {
     this.tokens = tokens;
+    this.sourceStart = sourceStart;
+    this.sourceEnd = sourceEnd;
+    this.sourceDepth = sourceDepth;
     this.current = 0;
   }
 
@@ -53,15 +73,41 @@ class Parser {
     return m;
   }
 
+  boolean hasLookaheads() {
+    return lookaheads > 0;
+  }
+
+  boolean canExpandLookaheads() {
+    return lookaheads > 0 && lookaheads == leadingLookaheads
+        && !topLevelAlternation && !quotedText && !quantifiedPrefix && !escapedSource;
+  }
+
+  private boolean inSource(int pos) {
+    return pos >= sourceStart && pos < sourceEnd;
+  }
+
+  private void recordToken(char c) {
+    if (!prefixOpen || depth != sourceDepth || !inSource(current - 1)) {
+      return;
+    }
+    if (c == '^' && leadingLookaheads == 0) {
+      anchored = true;
+    } else if (anchored && c == '('
+        && (tokens.startsWith("?=", current) || tokens.startsWith("?!", current))) {
+      ++leadingLookaheads;
+    } else {
+      quantifiedPrefix = anchored && "?*+{".indexOf(c) >= 0;
+      prefixOpen = false;
+    }
+  }
+
   private Matcher expr() {
     List<Matcher> matchers = new ArrayList<>();
     matchers.add(term());
     while (!isAtEnd() && peek() != ')' && peek() == '|') {
+      topLevelAlternation |= depth == sourceDepth && inSource(current);
       advance();
       matchers.add(term());
-    }
-    if (!isAtEnd() && peek() == ')') {
-      advance();
     }
     return OrMatcher.create(matchers);
   }
@@ -70,6 +116,7 @@ class Parser {
     List<Matcher> matchers = new ArrayList<>();
     while (!isAtEnd() && peek() != ')' && peek() != '|') {
       char c = advance();
+      recordToken(c);
       switch (c) {
         case '\\':
           matchers.add(escape());
@@ -132,6 +179,7 @@ class Parser {
   }
 
   private Matcher quotation() {
+    quotedText |= inSource(current - 1);
     int start = current + 1;
     int end = tokens.indexOf("\\E", start);
     if (end == -1) {
@@ -142,10 +190,14 @@ class Parser {
   }
 
   private Matcher groupExpr() {
+    ++depth;
     Matcher m = expr();
-    if (previous() != ')') {
+    if (isAtEnd() || peek() != ')') {
       throw error("unclosed group");
     }
+    escapedSource |= depth == sourceDepth && inSource(current);
+    advance();
+    --depth;
     return m;
   }
 
@@ -155,6 +207,12 @@ class Parser {
       char c = advance();
       switch (c) {
         case '<': // Named capturing group
+          if (isAtEnd()) {
+            throw error("unclosed name for capturing group");
+          }
+          if (peek() == '=' || peek() == '!') {
+            throw unsupported("lookbehind");
+          }
           advance(v -> v != '>');
           if (isAtEnd()) {
             throw error("unclosed name for capturing group");
@@ -163,9 +221,15 @@ class Parser {
         case ':': // Non-capturing group
           return groupExpr();
         case '=':
-          return new PositiveLookaheadMatcher(expr());
+          if (inSource(current - 3)) {
+            ++lookaheads;
+          }
+          return new PositiveLookaheadMatcher(groupExpr());
         case '!':
-          return new NegativeLookaheadMatcher(expr());
+          if (inSource(current - 3)) {
+            ++lookaheads;
+          }
+          return new NegativeLookaheadMatcher(groupExpr());
         default:
           throw unsupported("inline flags");
       }
@@ -196,6 +260,9 @@ class Parser {
       case 'p':
         return newNamedCharSet(name(), invert);
       default:
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+          throw unsupported("escape sequence: \\" + c);
+        }
         --current;
         return null;
     }
@@ -327,8 +394,9 @@ class Parser {
 
   private Matcher meta(Matcher matcher) {
     int start = current - 1;
-    advance(c -> META.contains((char) c));
-    --current;
+    while (!isAtEnd() && META.contains(peek())) {
+      advance();
+    }
     String quantifier = tokens.subSequence(start, current).toString();
     switch (quantifier) {
       case "?":

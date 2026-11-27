@@ -23,6 +23,11 @@ import java.util.regex.Pattern;
 
 public class Re2PatternMatcherTest extends AbstractPatternMatcherTest {
 
+  static String toRe2Pattern(String regex) {
+    // Convert Unicode escapes while preserving pairs of escaped backslashes.
+    return regex.replaceAll("(?<!\\\\)((?:\\\\\\\\)*)\\\\u([0-9a-fA-F]{4})", "$1\\\\x{$2}");
+  }
+
   @Override
   protected void testRE(String regex, String value) {
     PatternExpr expr = PatternMatcher.compile(regex).toPatternExpr(1000);
@@ -46,7 +51,7 @@ public class Re2PatternMatcherTest extends AbstractPatternMatcherTest {
     @Override
     public String regex(PatternMatcher matcher) {
       // RE2 unicode escape is \\x{NNNN} instead of \\uNNNN
-      String re = matcher.toString().replaceAll("\\\\u([0-9a-fA-F]{4})", "\\\\x{$1}");
+      String re = toRe2Pattern(matcher.toString());
       com.google.re2j.Pattern p = com.google.re2j.Pattern.compile(
           "^.*(" + re + ")",
           com.google.re2j.Pattern.DOTALL
